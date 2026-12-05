@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0b141a"/>
+  <circle cx="256" cy="256" r="150" fill="none" stroke="#2a3942" stroke-width="28"/>
+  <circle cx="256" cy="106" r="46" fill="#e08a63"/>
+  <circle cx="406" cy="256" r="46" fill="#4f8cff"/>
+  <circle cx="256" cy="406" r="46" fill="#b07cff"/>
+  <circle cx="106" cy="256" r="46" fill="#25d366"/>
+</svg>

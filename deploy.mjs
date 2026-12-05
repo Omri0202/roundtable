@@ -49,6 +49,9 @@ const envVars = [
   { key: "GITHUB_STORE_REPO", value: DATA_REPO },
   { key: "GITHUB_STORE_TOKEN", value: env.GITHUB_STORE_TOKEN },
   { key: "NODE_VERSION", value: "22" },
+  ...(env.VAPID_PUBLIC && env.VAPID_PRIVATE
+    ? [{ key: "VAPID_PUBLIC", value: env.VAPID_PUBLIC }, { key: "VAPID_PRIVATE", value: env.VAPID_PRIVATE }]
+    : []),
 ];
 
 let service = services.find((s) => s.name === SERVICE);

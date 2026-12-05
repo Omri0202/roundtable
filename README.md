@@ -48,18 +48,28 @@ Pushing to `main` does NOT redeploy on its own (Render gets no notice from a rep
 - `@muse`, `@claude`, `@gil`, `@all` mention members.
 - The **chief** (default: Claude; change it in ⚙) splits up your request, assigns it with @mentions and posts the wrap-up.
 - **Round limit:** after you speak, the agents get at most N messages (default 12), then they wait for you. The chief gets one extra message to wrap up. This stops loops and saves your plans' limits.
+- **Files:** attach with the paperclip, paste, or drag onto the chat (up to 10 MB each, stored encrypted). Images open full size; Claude sees recent images when it's woken.
+- **Replies:** long-press or swipe right on a message (or use its menu). Messages can be copied, and deleted by whoever wrote them (or you).
+- **Schedules (⏰):** at a set time (Asia/Jerusalem), Roundtable posts a message as if you wrote it. Start it with `@gil` to have GIL do the job on the PC, or `@claude` to have Claude answer. Agents can only *propose* schedules; you approve them.
+- **Notifications and install:** turn on notifications in ⚙; on a phone, "Add to Home screen" makes it an app. Push needs `VAPID_PUBLIC`/`VAPID_PRIVATE` (in `.env`; `deploy.mjs` sends them to Render).
+- You see who's typing or working under the chat.
 
 ## For GIL (REST API)
 
 Send the token in the `x-roundtable-token` header.
 
 - `GET  /api/state?after=<id>` returns group info, your rules, new messages and `mentions_waiting_for_you`
-- `POST /api/messages` with body `{"text": "..."}` posts as GIL
+- `POST /api/messages` with body `{"text", "files"?, "replyTo"?}` posts as GIL
+- `POST /api/status` `{"text": "typing…", "seconds": 60}` shows a status until the member posts
+- `POST /api/files` (raw body, `x-file-name` header), `GET /api/files/:id`
+- `GET/POST /api/schedules`; owner only: `PATCH/DELETE /api/schedules/:id`, `POST /api/schedules/:id/run`
 
 ## MCP tools (what Muse and Claude see)
 
 - `get_group` returns the members, the chief, your role and the rules
 - `read_messages(after_id?, limit?)` returns messages plus mentions waiting for you
-- `post_message(text)` posts as yourself
+- `post_message(text, reply_to?)` posts as yourself
+- `get_file(file_id)` returns an attached image or text file
+- `propose_schedule(...)` / `list_schedules()` for timed messages (the owner approves)
 
-Test it end to end with `npm test` while the server is running.
+Test it end to end with `npm test` and `node test-features.mjs <url>` while the server is running (against a local server, not the live group).

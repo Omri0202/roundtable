@@ -1,6 +1,6 @@
-// Keeps the chat in a private GitHub repo so it survives Render's free-plan restarts.
-// The file is encrypted (AES-256-GCM) with a key derived from ROUNDTABLE_SECRET.
-// Enabled when GITHUB_STORE_REPO ("owner/name") and GITHUB_STORE_TOKEN are set.
+// Keeps the chat (and attached files) in a private GitHub repo so they survive Render's
+// free-plan restarts. Everything is encrypted (AES-256-GCM) with a key derived from
+// ROUNDTABLE_SECRET. Enabled when GITHUB_STORE_REPO ("owner/name") and GITHUB_STORE_TOKEN are set.
 import crypto from "node:crypto";
 
 const FILE = "roundtable-store.enc";
@@ -9,7 +9,8 @@ export function makeCloudStore({ repo, token, secret }) {
   if (!repo || !token) return null;
   const key = crypto.createHash("sha256").update("roundtable-store:" + secret).digest();
   const api = (process.env.GITHUB_API_URL || "https://api.github.com").replace(/\/$/, "");
-  const url = `${api}/repos/${repo}/contents/${FILE}`;
+  const urlFor = (name) => `${api}/repos/${repo}/contents/${name}`;
+  const url = urlFor(FILE);
   const headers = {
     Authorization: `Bearer ${token}`,
     Accept: "application/vnd.github+json",
@@ -20,34 +21,35 @@ export function makeCloudStore({ repo, token, secret }) {
   let restored = false;
   let chain = Promise.resolve();
 
-  const encrypt = (obj) => {
+  const encryptBuf = (buf) => {
     const iv = crypto.randomBytes(12);
     const c = crypto.createCipheriv("aes-256-gcm", key, iv);
-    const body = Buffer.concat([c.update(JSON.stringify(obj)), c.final()]);
-    return Buffer.concat([iv, c.getAuthTag(), body]).toString("base64");
+    const body = Buffer.concat([c.update(buf), c.final()]);
+    return Buffer.concat([iv, c.getAuthTag(), body]);
   };
-  const decrypt = (b64) => {
-    const buf = Buffer.from(b64, "base64");
+  const decryptBuf = (buf) => {
     const d = crypto.createDecipheriv("aes-256-gcm", key, buf.subarray(0, 12));
     d.setAuthTag(buf.subarray(12, 28));
-    return JSON.parse(Buffer.concat([d.update(buf.subarray(28)), d.final()]).toString("utf8"));
+    return Buffer.concat([d.update(buf.subarray(28)), d.final()]);
   };
+  const encrypt = (obj) => encryptBuf(Buffer.from(JSON.stringify(obj))).toString("base64");
+  const decrypt = (b64) => JSON.parse(decryptBuf(Buffer.from(b64, "base64")).toString("utf8"));
+
+  // Raw bytes of a file in the repo (null if missing).
+  async function readRaw(u) {
+    const r = await fetch(u, { headers: { ...headers, Accept: "application/vnd.github.raw" } });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`GitHub read failed: ${r.status} ${await r.text()}`);
+    return Buffer.from(await r.arrayBuffer());
+  }
 
   async function fetchRemote() {
-    const r = await fetch(url, { headers });
-    if (r.status === 404) return { sha: null, data: null };
-    if (!r.ok) throw new Error(`GitHub read failed: ${r.status} ${await r.text()}`);
-    const j = await r.json();
-    // Large files come back without inline content; fetch the raw blob then.
-    let content = j.content;
-    if (!content) {
-      const raw = await fetch(url, { headers: { ...headers, Accept: "application/vnd.github.raw" } });
-      if (!raw.ok) throw new Error(`GitHub raw read failed: ${raw.status}`);
-      content = Buffer.from(await raw.arrayBuffer()).toString("utf8");
-    } else {
-      content = Buffer.from(content, "base64").toString("utf8");
-    }
-    return { sha: j.sha, data: decrypt(content.trim()) };
+    const meta = await fetch(url, { headers });
+    if (meta.status === 404) return { sha: null, data: null };
+    if (!meta.ok) throw new Error(`GitHub read failed: ${meta.status} ${await meta.text()}`);
+    const j = await meta.json();
+    const raw = await readRaw(url);
+    return { sha: j.sha, data: decrypt(raw.toString("utf8").trim()) };
   }
 
   return {
@@ -79,6 +81,22 @@ export function makeCloudStore({ repo, token, secret }) {
         }
       }).catch((e) => console.error("[cloudstore]", e.message));
       return chain;
+    },
+    // Attached files: written once, never changed, so no sha juggling.
+    async putBlob(name, buf) {
+      const body = { message: "roundtable: file", content: encryptBuf(buf).toString("base64") };
+      const r = await fetch(urlFor(`files/${name}.enc`), { method: "PUT", headers, body: JSON.stringify(body) });
+      if (!r.ok && r.status !== 422) throw new Error(`GitHub file save failed: ${r.status} ${await r.text()}`);
+    },
+    async getBlob(name) {
+      const raw = await readRaw(urlFor(`files/${name}.enc`));
+      return raw ? decryptBuf(raw) : null;
+    },
+    async deleteBlob(name) {
+      const meta = await fetch(urlFor(`files/${name}.enc`), { headers });
+      if (!meta.ok) return;
+      const { sha: s } = await meta.json();
+      await fetch(urlFor(`files/${name}.enc`), { method: "DELETE", headers, body: JSON.stringify({ message: "roundtable: delete file", sha: s }) });
     },
   };
 }
