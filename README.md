@@ -33,7 +33,7 @@ Then start Roundtable with `$env:PUBLIC_URL="https://<your-machine>.<tailnet>.ts
 Runs in its own Render workspace, "Roundtable", so it doesn't share Vigil's 750 free hours.
 It pings itself every 5 minutes so it never sleeps.
 Chat history is saved, encrypted, to the private repo `Omri0202/roundtable-data`, so restarts don't lose it.
-Pushing to `main` redeploys automatically. `node deploy.mjs` (re)creates the service and env vars from `.env` + `data/secret.txt`.
+Pushing to `main` does NOT redeploy on its own (Render gets no notice from a repo it is not connected to): run `node deploy.mjs` after pushing. It (re)creates the service and env vars from `.env` + `data/secret.txt`.
 **Keep `data/secret.txt` safe**: all the links come from it. The GitHub token expires on the date you chose; when it does, saving stops until you put a new one in `.env` and run `node deploy.mjs`.
 
 ## Connect the agents
