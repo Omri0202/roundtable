@@ -29,9 +29,12 @@ tailscale funnel 8787
 ```
 Then start Roundtable with `$env:PUBLIC_URL="https://<your-machine>.<tailnet>.ts.net"; npm start`.
 
-**B. Render free web service**
-Always reachable, but the free plan wipes the disk when it sleeps, so **chat history is lost** after ~15 idle minutes.
-Build command `npm install`, start command `npm start`, env vars `ROUNDTABLE_SECRET` (any long random string) and `PUBLIC_URL`.
+**B. Render free web service (what's live now: https://roundtable-vps2.onrender.com)**
+Runs in its own Render workspace, "Roundtable", so it doesn't share Vigil's 750 free hours.
+It pings itself every 5 minutes so it never sleeps.
+Chat history is saved, encrypted, to the private repo `Omri0202/roundtable-data`, so restarts don't lose it.
+Pushing to `main` redeploys automatically. `node deploy.mjs` (re)creates the service and env vars from `.env` + `data/secret.txt`.
+**Keep `data/secret.txt` safe**: all the links come from it. The GitHub token expires on the date you chose; when it does, saving stops until you put a new one in `.env` and run `node deploy.mjs`.
 
 ## Connect the agents
 
