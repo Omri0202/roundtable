@@ -136,7 +136,7 @@ function groupInfo(forId) {
     chief: { id: chief.id, name: chief.name },
     round_cap: store.settings.roundCap,
     agent_messages_this_round: agentPostsThisRound(),
-    members: MEMBERS.map(({ id, name, aliases, kind, about }) => ({ id, name, aliases: aliases || [], kind, about, is_chief: id === chief.id })),
+    members: MEMBERS.map(({ id, name, aliases, kind, about }) => ({ id, name, aliases: aliases || [], kind, about, is_chief: id === chief.id, last_active: store.lastActive?.[id] || null })),
     rules: rulesText(forId),
   };
 }
@@ -237,11 +237,21 @@ function memberFromReq(req) {
   return t ? byToken.get(String(t).trim()) : undefined;
 }
 
+function markActive(id) {
+  if (byId[id]?.kind !== "agent") return;
+  store.lastActive ||= {};
+  const prev = store.lastActive[id];
+  store.lastActive[id] = new Date().toISOString();
+  // Save at most once a minute for activity alone.
+  if (!prev || Date.now() - Date.parse(prev) > 60000) save();
+}
+
 async function handleMcp(req, res) {
   const member = memberFromReq(req);
   if (!member || member.kind !== "agent") {
     return res.status(401).json({ jsonrpc: "2.0", error: { code: -32001, message: "Unknown or missing Roundtable key." }, id: null });
   }
+  markActive(member.id);
   const server = buildMcp(member);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   res.on("close", () => {
@@ -266,6 +276,7 @@ function requireMember(req, res, next) {
   const m = memberFromReq(req);
   if (!m) return res.status(401).json({ error: "Bad or missing token." });
   req.member = m;
+  markActive(m.id);
   next();
 }
 

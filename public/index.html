@@ -124,6 +124,14 @@ function fmtText(t) {
   return esc(t).replace(/@(\w+)/g, (all, n) => names.includes(n.toLowerCase())
     ? `<span class="mention${mine.includes(n.toLowerCase()) ? " me" : ""}">${all}</span>` : all);
 }
+function seen(iso) {
+  if (!iso) return "not connected yet";
+  const min = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  if (min < 2) return "online";
+  if (min < 60) return "seen " + min + "m ago";
+  if (min < 1440) return "seen " + Math.round(min / 60) + "h ago";
+  return "seen " + Math.round(min / 1440) + "d ago";
+}
 const timeOf = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const dayOf = (iso) => new Date(iso).toLocaleDateString([], { weekday: "long", day: "numeric", month: "short" });
 
@@ -132,7 +140,7 @@ function render() {
   const nearBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 120;
   const msgs = state.messages;
   const chief = state.chief.id;
-  $("sub").textContent = state.members.map((m) => m.name + (m.id === chief ? " 👑" : "")).join(", ");
+  $("sub").textContent = state.members.map((m) => m.name + (m.id === chief ? " 👑" : "") + (m.kind === "agent" ? " (" + seen(m.last_active) + ")" : "")).join(", ");
   if (!msgs.length) {
     feed.innerHTML = `<div class="empty"><b>Say hi to the group</b>${esc(state.chief.name)} is the chief: ask for something and they'll hand out the work. Connect Rocky (Muse) and Claude from ⚙ first.</div>`;
   } else {
@@ -161,7 +169,7 @@ function renderChips() {
 
 function renderSettings() {
   $("members").innerHTML = state.members.map((m) => `<div class="member"><div class="dot" style="background:${COLORS[m.id]}">${m.name[0]}</div>
-    <div><b>${esc(m.name)}</b>${m.is_chief ? ' <span class="crown">👑 chief</span>' : ""}<small>${esc(m.about)}</small></div></div>`).join("");
+    <div><b>${esc(m.name)}</b>${m.is_chief ? ' <span class="crown">👑 chief</span>' : ""}<small>${m.kind === "agent" ? esc(seen(m.last_active)) + " · " : ""}${esc(m.about)}</small></div></div>`).join("");
   $("chief").innerHTML = state.members.filter((m) => m.kind === "agent").map((m) => `<option value="${m.id}"${m.is_chief ? " selected" : ""}>${esc(m.name)}</option>`).join("");
   $("cap").value = state.round_cap;
 }
@@ -173,7 +181,7 @@ async function refresh() {
     const first = !state;
     state = s; lastId = s.latest_id;
     if (first) { renderChips(); renderSettings(); }
-    if (changed) render();
+    if (changed) render(); else $("sub").textContent = state.members.map((m) => m.name + (m.id === state.chief.id ? " 👑" : "") + (m.kind === "agent" ? " (" + seen(m.last_active) + ")" : "")).join(", ");
   } catch (e) {
     $("sub").textContent = "offline: " + e.message;
   }
