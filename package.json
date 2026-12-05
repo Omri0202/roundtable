@@ -1,0 +1,19 @@
+{
+  "name": "roundtable",
+  "version": "1.0.0",
+  "description": "Group chat for you, Muse, Claude and GIL with a chief in charge",
+  "main": "index.js",
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "express": "^5.3.0",
+    "zod": "^4.6.7"
+  },
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test-mcp.js"
+  }
+}

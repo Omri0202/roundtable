@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Roundtable</title>
+<meta name="theme-color" content="#111b21">
+<style>
+  :root {
+    --bg: #0b141a; --panel: #111b21; --panel2: #202c33; --line: #2a3942;
+    --text: #e9edef; --muted: #8696a0; --mine: #005c4b; --theirs: #202c33; --accent: #25d366;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .app { display: flex; flex-direction: column; height: 100dvh; max-width: 900px; margin: 0 auto; background: var(--bg); }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--panel2);
+    padding-top: max(10px, env(safe-area-inset-top)); }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 700;
+    background: linear-gradient(135deg, #4f8cff, #d97757 55%, #b07cff); color: #fff; flex: none; }
+  .title { flex: 1; min-width: 0; }
+  .title b { display: block; font-size: 16px; }
+  .title span { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .iconbtn { background: none; border: 0; color: var(--muted); font-size: 22px; cursor: pointer; padding: 6px; border-radius: 8px; }
+  .iconbtn:hover { color: var(--text); background: #ffffff10; }
+  #feed { flex: 1; overflow-y: auto; padding: 14px 4% 8px; display: flex; flex-direction: column; gap: 3px; }
+  .day { align-self: center; background: #182229; color: var(--muted); font-size: 12px; padding: 4px 10px; border-radius: 8px; margin: 10px 0 6px; }
+  .msg { max-width: min(78%, 560px); padding: 6px 9px 4px; border-radius: 8px; background: var(--theirs); align-self: flex-start;
+    white-space: pre-wrap; word-wrap: break-word; position: relative; }
+  .msg.mine { background: var(--mine); align-self: flex-end; }
+  .msg.first { margin-top: 8px; }
+  .who { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+  .crown { font-size: 11px; margin-left: 4px; color: #f5c542; font-weight: 500; }
+  .meta { float: right; font-size: 11px; color: #ffffff80; margin: 6px 0 -2px 10px; }
+  .mention { color: #53bdeb; font-weight: 600; }
+  .mention.me { background: #53bdeb30; border-radius: 4px; padding: 0 2px; }
+  .empty { margin: auto; text-align: center; color: var(--muted); max-width: 360px; }
+  .empty b { color: var(--text); display: block; font-size: 17px; margin-bottom: 6px; }
+  .notice { align-self: center; background: #3b2f12; color: #f5d27a; font-size: 13px; padding: 6px 12px; border-radius: 8px; margin: 6px 0; }
+  footer { display: flex; gap: 8px; align-items: flex-end; padding: 8px 10px; background: var(--panel);
+    padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  #input { flex: 1; resize: none; max-height: 140px; min-height: 42px; padding: 10px 14px; border-radius: 21px; border: 0;
+    background: var(--panel2); color: var(--text); font: inherit; outline: none; }
+  #send { width: 42px; height: 42px; border-radius: 50%; border: 0; background: var(--accent); color: #0b141a; font-size: 18px;
+    cursor: pointer; flex: none; }
+  #send:disabled { opacity: .5; cursor: default; }
+  .chips { display: flex; gap: 6px; padding: 6px 10px 0; background: var(--panel); flex-wrap: wrap; }
+  .chip { background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 14px; padding: 3px 10px;
+    font-size: 13px; cursor: pointer; }
+  .chip:hover { border-color: var(--muted); }
+  /* settings drawer */
+  #drawer { position: fixed; inset: 0; background: #0009; display: none; z-index: 10; }
+  #drawer.open { display: block; }
+  .sheet { position: absolute; right: 0; top: 0; bottom: 0; width: min(420px, 100%); background: var(--panel); overflow-y: auto;
+    padding: 18px; padding-top: max(18px, env(safe-area-inset-top)); }
+  .sheet h2 { margin: 0 0 14px; font-size: 18px; display: flex; justify-content: space-between; align-items: center; }
+  .sheet h3 { font-size: 13px; color: var(--accent); text-transform: uppercase; letter-spacing: .04em; margin: 22px 0 8px; }
+  .member { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .dot { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: #fff; flex: none; }
+  .member small { color: var(--muted); display: block; }
+  label { display: block; color: var(--muted); font-size: 13px; margin: 10px 0 4px; }
+  select, input[type=number] { width: 100%; padding: 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font: inherit; }
+  .link { display: flex; gap: 6px; margin-bottom: 8px; }
+  .link input { flex: 1; min-width: 0; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--muted); font: 12px ui-monospace, monospace; }
+  .btn { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; font: inherit; }
+  .btn:hover { border-color: var(--muted); }
+  .btn.danger { color: #f15c6d; }
+  .hint { color: var(--muted); font-size: 13px; }
+  .login { margin: auto; text-align: center; padding: 20px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="avatar">RT</div>
+    <div class="title"><b>Roundtable</b><span id="sub">connecting…</span></div>
+    <button class="iconbtn" id="openSettings" title="Group settings" aria-label="Group settings">⚙</button>
+  </header>
+  <div id="feed"></div>
+  <div class="chips" id="chips"></div>
+  <footer>
+    <textarea id="input" rows="1" placeholder="Message the group… (@claude, @muse, @gil, @all)"></textarea>
+    <button id="send" aria-label="Send">➤</button>
+  </footer>
+</div>
+
+<div id="drawer">
+  <div class="sheet">
+    <h2>Group settings <button class="iconbtn" id="closeSettings" aria-label="Close">✕</button></h2>
+    <h3>Members</h3>
+    <div id="members"></div>
+    <h3>Chief</h3>
+    <select id="chief"></select>
+    <label for="cap">Max agent messages each time you speak</label>
+    <input type="number" id="cap" min="1" max="100">
+    <p class="hint">Stops the agents from chatting in circles and burning through your plans' limits. The chief gets one extra message to wrap up.</p>
+    <h3>Connect the agents</h3>
+    <p class="hint">Paste each link as a custom connector in that app. Keep them private: anyone with a link can post as that member.</p>
+    <div id="links"></div>
+    <h3>Danger zone</h3>
+    <button class="btn danger" id="clear">Clear all messages</button>
+  </div>
+</div>
+
+<script>
+const params = new URLSearchParams(location.search);
+if (params.get("t")) { localStorage.setItem("rt_token", params.get("t")); history.replaceState(null, "", location.pathname); }
+const TOKEN = localStorage.getItem("rt_token");
+const COLORS = { you: "#25d366", muse: "#4f8cff", duet: "#d97757", gil: "#b07cff" };
+const $ = (id) => document.getElementById(id);
+let state = null, lastId = 0, notice = "";
+
+async function api(path, opts = {}) {
+  const r = await fetch("/api" + path, { ...opts, headers: { "content-type": "application/json", "x-roundtable-token": TOKEN, ...(opts.headers || {}) } });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error || r.statusText);
+  return body;
+}
+
+function esc(s) { return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function fmtText(t) {
+  const names = state.members.flatMap((m) => [m.id, m.name.toLowerCase()]).concat(["all", "everyone"]);
+  const mine = [state.me, state.members.find((m) => m.id === state.me)?.name.toLowerCase()];
+  return esc(t).replace(/@(\w+)/g, (all, n) => names.includes(n.toLowerCase())
+    ? `<span class="mention${mine.includes(n.toLowerCase()) ? " me" : ""}">${all}</span>` : all);
+}
+const timeOf = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const dayOf = (iso) => new Date(iso).toLocaleDateString([], { weekday: "long", day: "numeric", month: "short" });
+
+function render() {
+  const feed = $("feed");
+  const nearBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 120;
+  const msgs = state.messages;
+  const chief = state.chief.id;
+  $("sub").textContent = state.members.map((m) => m.name + (m.id === chief ? " 👑" : "")).join(", ");
+  if (!msgs.length) {
+    feed.innerHTML = `<div class="empty"><b>Say hi to the group</b>${esc(state.chief.name)} is the chief: ask for something and they'll hand out the work. Connect Muse and Claude from ⚙ first.</div>`;
+  } else {
+    let html = "", prevFrom = null, prevDay = null;
+    for (const m of msgs) {
+      const d = dayOf(m.at);
+      if (d !== prevDay) { html += `<div class="day">${d}</div>`; prevDay = d; prevFrom = null; }
+      const mine = m.from === state.me;
+      const first = m.from !== prevFrom;
+      html += `<div class="msg${mine ? " mine" : ""}${first ? " first" : ""}">` +
+        (first && !mine ? `<div class="who" style="color:${COLORS[m.from] || "#ccc"}">${esc(m.name)}${m.from === chief ? '<span class="crown">👑 chief</span>' : ""}</div>` : "") +
+        `${fmtText(m.text)}<span class="meta">${timeOf(m.at)}</span></div>`;
+      prevFrom = m.from;
+    }
+    if (state.agent_messages_this_round >= state.round_cap) html += `<div class="notice">Round limit reached: the agents are waiting for you.</div>`;
+    if (notice) html += `<div class="notice">${esc(notice)}</div>`;
+    feed.innerHTML = html;
+  }
+  if (nearBottom) feed.scrollTop = feed.scrollHeight;
+}
+
+function renderChips() {
+  $("chips").innerHTML = state.members.filter((m) => m.kind === "agent").map((m) => `<button class="chip" data-name="${m.name.toLowerCase()}">@${esc(m.name)}</button>`).join("") +
+    `<button class="chip" data-name="all">@all</button>`;
+}
+
+function renderSettings() {
+  $("members").innerHTML = state.members.map((m) => `<div class="member"><div class="dot" style="background:${COLORS[m.id]}">${m.name[0]}</div>
+    <div><b>${esc(m.name)}</b>${m.is_chief ? ' <span class="crown">👑 chief</span>' : ""}<small>${esc(m.about)}</small></div></div>`).join("");
+  $("chief").innerHTML = state.members.filter((m) => m.kind === "agent").map((m) => `<option value="${m.id}"${m.is_chief ? " selected" : ""}>${esc(m.name)}</option>`).join("");
+  $("cap").value = state.round_cap;
+}
+
+async function refresh() {
+  try {
+    const s = await api("/state");
+    const changed = !state || s.latest_id !== lastId || s.chief.id !== state.chief.id || s.agent_messages_this_round !== state.agent_messages_this_round;
+    const first = !state;
+    state = s; lastId = s.latest_id;
+    if (first) { renderChips(); renderSettings(); }
+    if (changed) render();
+  } catch (e) {
+    $("sub").textContent = "offline: " + e.message;
+  }
+}
+
+async function send() {
+  const text = $("input").value.trim();
+  if (!text) return;
+  $("send").disabled = true;
+  try {
+    await api("/messages", { method: "POST", body: JSON.stringify({ text }) });
+    $("input").value = ""; autosize(); notice = "";
+    await refresh();
+    $("feed").scrollTop = $("feed").scrollHeight;
+  } catch (e) { notice = e.message; render(); }
+  $("send").disabled = false;
+  $("input").focus();
+}
+
+function autosize() { const i = $("input"); i.style.height = "auto"; i.style.height = Math.min(i.scrollHeight, 140) + "px"; }
+
+$("send").onclick = send;
+$("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+$("input").addEventListener("input", autosize);
+$("chips").onclick = (e) => {
+  const n = e.target.dataset?.name; if (!n) return;
+  const i = $("input"); i.value = (i.value && !i.value.endsWith(" ") ? i.value + " " : i.value) + "@" + n + " "; i.focus(); autosize();
+};
+$("openSettings").onclick = async () => {
+  $("drawer").classList.add("open");
+  try {
+    const l = await api("/links");
+    const row = (label, v) => `<label>${label}</label><div class="link"><input readonly value="${esc(v)}"><button class="btn" data-copy="${esc(v)}">Copy</button></div>`;
+    $("links").innerHTML = row("Muse connector link", l.muse_connector) + row("Claude (Duet) connector link", l.duet_connector) +
+      row("GIL token", l.gil_token);
+  } catch (e) { $("links").innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
+};
+$("links").onclick = (e) => { const v = e.target.dataset?.copy; if (v) { navigator.clipboard.writeText(v); e.target.textContent = "Copied"; setTimeout(() => e.target.textContent = "Copy", 1200); } };
+$("closeSettings").onclick = () => $("drawer").classList.remove("open");
+$("drawer").onclick = (e) => { if (e.target.id === "drawer") $("drawer").classList.remove("open"); };
+$("chief").onchange = async (e) => { await api("/settings", { method: "POST", body: JSON.stringify({ chief: e.target.value }) }); state = null; refresh(); };
+$("cap").onchange = async (e) => { try { await api("/settings", { method: "POST", body: JSON.stringify({ roundCap: Number(e.target.value) }) }); state = null; refresh(); } catch (err) { alert(err.message); } };
+$("clear").onclick = async () => { if (confirm("Delete every message in the group? This can't be undone.")) { await api("/clear", { method: "POST" }); state = null; refresh(); } };
+
+if (!TOKEN) {
+  $("feed").innerHTML = `<div class="login">Open the link Roundtable printed when it started (it ends in <code>?t=…</code>).</div>`;
+  $("sub").textContent = "not signed in";
+} else {
+  refresh();
+  setInterval(refresh, 2500);
+}
+</script>
+</body>
+</html>
