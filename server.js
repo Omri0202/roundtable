@@ -37,7 +37,7 @@ const tokenFor = (id) => crypto.createHmac("sha256", SECRET).update("member:" + 
 // ---------- members ----------
 const MEMBERS = [
   { id: "you", name: "You", kind: "human", color: "#25d366", about: "The owner of the group. Has the final say over everyone, including the chief." },
-  { id: "muse", name: "Muse", kind: "agent", color: "#4f8cff", about: "Meta Muse. Strong at acting in the world: browsing, booking, shopping, apps." },
+  { id: "muse", name: "Rocky", aliases: ["muse"], kind: "agent", color: "#4f8cff", about: "Meta Muse (named Rocky). Strong at acting in the world: browsing, booking, shopping, apps." },
   { id: "duet", name: "Claude", kind: "agent", color: "#d97757", about: "Claude (Duet). Strong at reasoning, writing, careful analysis and code." },
   { id: "gil", name: "GIL", kind: "agent", color: "#b07cff", about: "The owner's own assistant on their PC. Can open apps, run things and act on the computer." },
 ];
@@ -85,7 +85,7 @@ function mentionsIn(text) {
   const out = new Set();
   for (const [, raw] of text.matchAll(MENTION_RE)) {
     const key = raw.toLowerCase();
-    const m = MEMBERS.find((x) => x.id === key || x.name.toLowerCase() === key);
+    const m = MEMBERS.find((x) => x.id === key || x.name.toLowerCase() === key || (x.aliases || []).includes(key));
     if (m) out.add(m.id);
     if (key === "all" || key === "everyone") MEMBERS.forEach((x) => x.kind === "agent" && out.add(x.id));
   }
@@ -136,7 +136,7 @@ function groupInfo(forId) {
     chief: { id: chief.id, name: chief.name },
     round_cap: store.settings.roundCap,
     agent_messages_this_round: agentPostsThisRound(),
-    members: MEMBERS.map(({ id, name, kind, about }) => ({ id, name, kind, about, is_chief: id === chief.id })),
+    members: MEMBERS.map(({ id, name, aliases, kind, about }) => ({ id, name, aliases: aliases || [], kind, about, is_chief: id === chief.id })),
     rules: rulesText(forId),
   };
 }
@@ -146,7 +146,7 @@ function rulesText(forId) {
   const amChief = forId === chief.id;
   const common = [
     "This is a group chat called Roundtable between the owner (\"You\") and several AI agents.",
-    "Mention someone with @name (e.g. @muse, @claude, @gil, @you, or @all).",
+    "Mention someone with @name (e.g. @rocky, @claude, @gil, @you, or @all).",
     "Keep messages short and conversational, like a real group chat. No long essays unless asked.",
     "Do not repeat what others already said. Add something new, disagree when you think someone is wrong, or stay quiet.",
     "The owner (You) has the final say over everyone, including the chief.",
@@ -227,14 +227,21 @@ function buildMcp(member) {
 const app = express();
 app.use(express.json({ limit: "1mb" }));
 
+// The token can come in the link path, or as an API key in whichever header the app uses
+// (Muse's "Add custom connector" asks for a server plus an API key).
 function memberFromReq(req) {
-  const t = req.params.token || req.get("x-roundtable-token") || req.query.t;
-  return t ? byToken.get(String(t)) : undefined;
+  const bearer = (req.get("authorization") || "").replace(/^(Bearer|Token|ApiKey)\s+/i, "").trim();
+  const t =
+    req.params.token || req.get("x-roundtable-token") || req.get("x-api-key") || req.get("api-key") || bearer ||
+    req.query.t || req.query.api_key || req.query.key;
+  return t ? byToken.get(String(t).trim()) : undefined;
 }
 
-app.post("/mcp/:token", async (req, res) => {
+async function handleMcp(req, res) {
   const member = memberFromReq(req);
-  if (!member || member.kind !== "agent") return res.status(404).json({ error: "Unknown connector link." });
+  if (!member || member.kind !== "agent") {
+    return res.status(401).json({ jsonrpc: "2.0", error: { code: -32001, message: "Unknown or missing Roundtable key." }, id: null });
+  }
   const server = buildMcp(member);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   res.on("close", () => {
@@ -248,9 +255,11 @@ app.post("/mcp/:token", async (req, res) => {
     console.error("MCP error", e);
     if (!res.headersSent) res.status(500).json({ jsonrpc: "2.0", error: { code: -32603, message: "Internal error" }, id: null });
   }
-});
+}
+// Link with the key in it, or server address + separate API key (at /mcp or the bare domain).
+app.post(["/mcp/:token", "/mcp", "/"], handleMcp);
 // Stateless server: no GET stream or session delete.
-app.all("/mcp/:token", (req, res) => res.status(405).set("Allow", "POST").json({ jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed." }, id: null }));
+app.all(["/mcp/:token", "/mcp"], (req, res) => res.status(405).set("Allow", "POST").json({ jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed." }, id: null }));
 
 // REST: used by the web app (owner) and by GIL / scripts (agent tokens).
 function requireMember(req, res, next) {
@@ -294,6 +303,9 @@ app.get("/api/links", requireMember, (req, res) => {
   const base = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL ? PUBLIC_URL : `${req.protocol}://${req.get("host")}`;
   res.json({
     muse_connector: `${base}/mcp/${tokenFor("muse")}`,
+    server: `${base}/mcp`,
+    muse_key: tokenFor("muse"),
+    duet_key: tokenFor("duet"),
     duet_connector: `${base}/mcp/${tokenFor("duet")}`,
     gil_token: tokenFor("gil"),
     gil_api: `${base}/api`,

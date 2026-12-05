@@ -41,6 +41,17 @@ const r4 = await muse.callTool({ name: "post_message", arguments: { text: "fourt
 const r5 = await duet.callTool({ name: "post_message", arguments: { text: "chief wrap-up, allowed" } });
 console.log("3rd ok:", !r3.isError, "| 4th blocked:", !!r4.isError, "| chief extra ok:", !r5.isError);
 
+// Server address + separate API key (how Muse's connector form works), at /mcp and at the bare domain.
+for (const [where, hdr] of [["/mcp", "authorization"], ["/", "x-api-key"]]) {
+  const value = hdr === "authorization" ? `Bearer ${tokenFor("muse")}` : tokenFor("muse");
+  const c = new Client({ name: "roundtable-test-key", version: "1.0.0" });
+  await c.connect(new StreamableHTTPClientTransport(new URL(base + where), { requestInit: { headers: { [hdr]: value } } }));
+  console.log(`api key via ${hdr} at ${where}:`, parse(await c.callTool({ name: "get_group", arguments: {} })).you_are.name);
+  await c.close();
+}
+const mention = await post(owner, "ping @rocky");
+console.log("@rocky mentions:", mention.mentions);
+
 // Bad token is rejected.
 const bad = await fetch(`${base}/mcp/nope`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
 console.log("bad token status:", bad.status);
